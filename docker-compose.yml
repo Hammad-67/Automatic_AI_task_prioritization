@@ -1,0 +1,28 @@
+version: "3.9"
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: waypoint
+      POSTGRES_USER: waypoint
+      POSTGRES_PASSWORD: waypoint
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  app:
+    build: .
+    depends_on:
+      - postgres
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DATABASE_URL: jdbc:postgresql://postgres:5432/waypoint
+      DATABASE_USERNAME: waypoint
+      DATABASE_PASSWORD: waypoint
+      ADMIN_BOOTSTRAP_SECRET: change-me
+    ports:
+      - "8080:8080"
+
+volumes:
+  postgres_data:

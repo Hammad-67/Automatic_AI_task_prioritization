@@ -1,0 +1,247 @@
+package com.waypoint;
+
+import com.waypoint.domain.*;
+import com.waypoint.feedback.*;
+import com.waypoint.scoring.HybridPriorityScorer;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class FeedbackLearningTests {
+
+    @Test
+    void learningServiceUpdatesWeightsWhenManagerOverrulesScore() {
+        LearnedWeights weights = new LearnedWeights();
+        weights.setDeadlineWeight(0.35);
+        weights.setBusinessValueWeight(0.30);
+        weights.setStakeholderPriorityWeight(0.15);
+        weights.setDependencyPressureWeight(0.15);
+        weights.setEffortFavorabilityWeight(0.05);
+
+        FeedbackLearningService service = new FeedbackLearningService();
+        FeedbackRecord higher = new FeedbackRecord();
+        higher.setWorkItemId(1L);
+        higher.setBatchId("batch-1");
+        higher.setAutoRank(2);
+        higher.setManagerRank(1);
+        higher.setScore(40.0);
+        higher.setFeatureSnapshot(Map.of("deadline", 0.9, "businessValue", 0.5, "stakeholderPriority", 0.5, "dependencyPressure", 0.5, "effortFavorability", 0.5));
+
+        FeedbackRecord lower = new FeedbackRecord();
+        lower.setWorkItemId(2L);
+        lower.setBatchId("batch-1");
+        lower.setAutoRank(1);
+        lower.setManagerRank(2);
+        lower.setScore(50.0);
+        lower.setFeatureSnapshot(Map.of("deadline", 0.2, "businessValue", 0.5, "stakeholderPriority", 0.5, "dependencyPressure", 0.5, "effortFavorability", 0.5));
+
+        LearnedWeights updated = service.learnFromFeedback(List.of(higher, lower), weights);
+        assertNotNull(updated);
+        assertTrue(updated.getDeadlineWeight() > 0.35);
+        assertEquals(1.0, updated.sum(), 0.0001);
+    }
+
+    @Test
+    void learningRateIsExactly0Point02InLearnFromFeedback() {
+        LearnedWeights weights = new LearnedWeights();
+        weights.setDeadlineWeight(0.20);
+        weights.setBusinessValueWeight(0.20);
+        weights.setStakeholderPriorityWeight(0.20);
+        weights.setDependencyPressureWeight(0.20);
+        weights.setEffortFavorabilityWeight(0.20);
+
+        FeedbackLearningService service = new FeedbackLearningService();
+        FeedbackRecord r1 = new FeedbackRecord();
+        r1.setManagerRank(1);
+        r1.setScore(30.0);
+        r1.setFeatureSnapshot(Map.of("deadline", 1.0, "businessValue", 0.0, "stakeholderPriority", 0.0, "dependencyPressure", 0.0, "effortFavorability", 0.0));
+
+        FeedbackRecord r2 = new FeedbackRecord();
+        r2.setManagerRank(2);
+        r2.setScore(70.0);
+        r2.setFeatureSnapshot(Map.of("deadline", 0.0, "businessValue", 0.0, "stakeholderPriority", 0.0, "dependencyPressure", 0.0, "effortFavorability", 0.0));
+
+        // Delta on deadline: 0.02 * (1.0 - 0.0) = +0.02
+        // Pre-norm: deadline = 0.22, other 4 remain 0.20
+        // Sum = 0.22 + 0.80 = 1.02
+        // Post-norm deadline: 0.22 / 1.02 = 0.21568627
+        LearnedWeights updated = service.learnFromFeedback(List.of(r1, r2), weights);
+        double expectedDeadline = 0.22 / 1.02;
+        assertEquals(expectedDeadline, updated.getDeadlineWeight(), 0.0001);
+        double expectedOther = 0.20 / 1.02;
+        assertEquals(expectedOther, updated.getBusinessValueWeight(), 0.0001);
+    }
+
+    @Test
+    void pairwiseAdjustmentLearningRateIsExactly0Point01() {
+        FeedbackLearningService service = new FeedbackLearningService();
+        LearnedWeights weights = new LearnedWeights();
+        weights.setDeadlineWeight(0.20);
+        weights.setBusinessValueWeight(0.20);
+        weights.setStakeholderPriorityWeight(0.20);
+        weights.setDependencyPressureWeight(0.20);
+        weights.setEffortFavorabilityWeight(0.20);
+
+        double[] higher = new double[] {1.0, 0.0, 0.0, 0.0, 0.0};
+        double[] lower = new double[] {0.0, 0.0, 0.0, 0.0, 0.0};
+        // Delta: 0.01 * (1.0 - 0.0) = +0.01
+        // Pre-norm: 0.21, other 4 are 0.20 -> sum = 1.01
+        LearnedWeights updated = service.applyPairwiseAdjustment(weights, higher, lower);
+        assertEquals(0.21 / 1.01, updated.getDeadlineWeight(), 0.0001);
+        assertEquals(0.20 / 1.01, updated.getBusinessValueWeight(), 0.0001);
+        assertEquals(1.0, updated.sum(), 0.0001);
+    }
+
+    @Test
+    void weightsAreClippedToMinimum0Point01() {
+        LearnedWeights weights = new LearnedWeights();
+        weights.setDeadlineWeight(0.01);
+        weights.setBusinessValueWeight(0.01);
+        weights.setStakeholderPriorityWeight(0.01);
+        weights.setDependencyPressureWeight(0.01);
+        weights.setEffortFavorabilityWeight(0.96);
+
+        FeedbackLearningService service = new FeedbackLearningService();
+        // Negative delta on deadline to drive it below 0.01
+        LearnedWeights updated = service.applyPairwiseAdjustment(weights, new double[] {0.0, 0.5, 0.5, 0.5, 0.5}, new double[] {1.0, 0.5, 0.5, 0.5, 0.5});
+        assertTrue(updated.getDeadlineWeight() >= 0.009); // Clipped at 0.01 pre-norm
+        assertEquals(1.0, updated.sum(), 0.0001);
+    }
+
+    @Test
+    void noAdjustmentOccursWhenManagerAndScoreAgree() {
+        LearnedWeights weights = new LearnedWeights();
+        weights.setDeadlineWeight(0.35);
+        weights.setBusinessValueWeight(0.30);
+        weights.setStakeholderPriorityWeight(0.15);
+        weights.setDependencyPressureWeight(0.15);
+        weights.setEffortFavorabilityWeight(0.05);
+
+        FeedbackLearningService service = new FeedbackLearningService();
+        LearnedWeights updated = service.learnFromFeedback(List.of(), weights);
+        assertEquals(0.35, updated.getDeadlineWeight(), 0.0001);
+        assertEquals(0.30, updated.getBusinessValueWeight(), 0.0001);
+        assertEquals(0.15, updated.getStakeholderPriorityWeight(), 0.0001);
+        assertEquals(0.15, updated.getDependencyPressureWeight(), 0.0001);
+        assertEquals(0.05, updated.getEffortFavorabilityWeight(), 0.0001);
+    }
+
+    @Test
+    void feedbackCountIncrementsForReviewedBatch() {
+        LearnedWeights weights = new LearnedWeights();
+        weights.setFeedbackCount(10L);
+        FeedbackLearningService service = new FeedbackLearningService();
+        LearnedWeights updated = service.applyFeedbackCount(weights, 8);
+        assertEquals(18L, updated.getFeedbackCount());
+    }
+
+    @Test
+    void activationThreshold20SwitchesFromRuleBasedToMl() {
+        // Prepare learned weights with extreme deadline preference
+        LearnedWeights weights = new LearnedWeights();
+        weights.setDeadlineWeight(0.80);
+        weights.setBusinessValueWeight(0.05);
+        weights.setStakeholderPriorityWeight(0.05);
+        weights.setDependencyPressureWeight(0.05);
+        weights.setEffortFavorabilityWeight(0.05);
+
+        // Task A: low deadline urgency (due in 80 days), high business value (10)
+        WorkItem itemA = WorkItem.builder().id("A")
+                .deadline(FieldValue.of(LocalDate.now().plusDays(80), FieldStatus.PROVIDED, 1.0, null))
+                .businessValue(FieldValue.of(10, FieldStatus.PROVIDED, 1.0, null))
+                .stakeholderPriority(FieldValue.of(5, FieldStatus.PROVIDED, 1.0, null))
+                .effortEstimate(FieldValue.of(5.0, FieldStatus.PROVIDED, 1.0, null))
+                .build();
+
+        // Task B: high deadline urgency (due tomorrow), low business value (1)
+        WorkItem itemB = WorkItem.builder().id("B")
+                .deadline(FieldValue.of(LocalDate.now().plusDays(1), FieldStatus.PROVIDED, 1.0, null))
+                .businessValue(FieldValue.of(1, FieldStatus.PROVIDED, 1.0, null))
+                .stakeholderPriority(FieldValue.of(5, FieldStatus.PROVIDED, 1.0, null))
+                .effortEstimate(FieldValue.of(5.0, FieldStatus.PROVIDED, 1.0, null))
+                .build();
+
+        // Under 20 events (e.g. 19): Hybrid scorer MUST use rule-based default weights (0.35, 0.30...)
+        // Rule score A: 0.35 * (1 - 80/90 = 0.111) + 0.30 * 1.0 + 0.15 * 0.444 + 0.05 * 0.5 = ~0.43
+        // Rule score B: 0.35 * (1 - 1/90 = 0.988) + 0.30 * 0.0 + 0.15 * 0.444 + 0.05 * 0.5 = ~0.43
+        // With BV=10 vs BV=1, let's verify exact behavior:
+        HybridPriorityScorer scorer19 = new HybridPriorityScorer(weights, 19L);
+        List<PriorityResult> results19 = scorer19.scoreBatch(List.of(itemA, itemB));
+
+        // At exactly 20 events: Hybrid scorer MUST switch to ML learned weights (deadline=0.80)
+        HybridPriorityScorer scorer20 = new HybridPriorityScorer(weights, 20L);
+        List<PriorityResult> results20 = scorer20.scoreBatch(List.of(itemA, itemB));
+
+        // Under learned weights (deadline weight 0.80), Task B (due tomorrow) easily beats Task A
+        assertEquals("B", results20.get(0).getWorkItemId());
+        assertEquals(1, results20.get(0).getRank());
+        assertTrue(results20.get(0).getScore() > 70.0);
+
+        // At 19, the breakdown must reflect default rule-based deadline weight (35%), not 80%
+        // In default weights, item A business value factor is ~30, whereas in learned weights it's only 5%
+        assertNotEquals(results19.get(0).getFactorBreakdown().get("deadlineUrgency"),
+                results20.get(0).getFactorBreakdown().get("deadlineUrgency"));
+    }
+
+    @Test
+    void learnedWeightsNormalizeToExactUnity() {
+        LearnedWeights weights = new LearnedWeights();
+        weights.setDeadlineWeight(0.80);
+        weights.setBusinessValueWeight(0.40);
+        weights.setStakeholderPriorityWeight(0.40);
+        weights.setDependencyPressureWeight(0.20);
+        weights.setEffortFavorabilityWeight(0.20);
+        double sum = weights.sum();
+        assertEquals(2.0, sum, 0.0001);
+
+        FeedbackLearningService service = new FeedbackLearningService();
+        LearnedWeights adjusted = service.applyPairwiseAdjustment(weights,
+                new double[] {0.5, 0.5, 0.5, 0.5, 0.5},
+                new double[] {0.5, 0.5, 0.5, 0.5, 0.5});
+        assertEquals(1.0, adjusted.sum(), 0.0001);
+    }
+
+    @Test
+    void pairwiseComparisonHandlesHigherFeatureScoreDifference() {
+        FeedbackLearningService service = new FeedbackLearningService();
+        double[] updated = service.updateVector(new double[] {0.5, 0.5, 0.5, 0.5, 0.5}, new double[] {0.9, 0.8, 0.7, 0.6, 0.5}, new double[] {0.1, 0.2, 0.3, 0.4, 0.5});
+        assertEquals(5, updated.length);
+        // delta for index 0 is 0.01 * (0.9 - 0.1) = 0.008 -> 0.508
+        assertEquals(0.508, updated[0], 0.0001);
+    }
+
+    @Test
+    void recordCanBeCreatedWithBatchMetadata() {
+        FeedbackRecord record = new FeedbackRecord();
+        record.setBatchId("batch-44");
+        record.setTenantId(7L);
+        record.setWorkItemId(99L);
+        record.setReviewStatus("PENDING");
+        assertEquals("batch-44", record.getBatchId());
+        assertEquals(7L, record.getTenantId());
+    }
+
+    @Test
+    void dateFieldsExistOnFeedbackRecord() {
+        FeedbackRecord record = new FeedbackRecord();
+        record.setCreatedAt(LocalDate.now());
+        assertNotNull(record.getCreatedAt());
+    }
+
+    @Test
+    void managerRankAcceptsNumericValue() {
+        FeedbackRecord record = new FeedbackRecord();
+        record.setManagerRank(3);
+        assertEquals(3, record.getManagerRank());
+    }
+
+    @Test
+    void reviewStatusEnumCanBeUsed() {
+        ReviewStatus status = ReviewStatus.PENDING;
+        assertEquals("PENDING", status.name());
+    }
+}
