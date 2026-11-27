@@ -29,7 +29,8 @@ class FeedbackLearningTests {
         higher.setAutoRank(2);
         higher.setManagerRank(1);
         higher.setScore(40.0);
-        higher.setFeatureSnapshot(Map.of("deadline", 0.9, "businessValue", 0.5, "stakeholderPriority", 0.5, "dependencyPressure", 0.5, "effortFavorability", 0.5));
+        higher.setFeatureSnapshot(Map.of("deadline", 0.9, "businessValue", 0.5, "stakeholderPriority", 0.5,
+                "dependencyPressure", 0.5, "effortFavorability", 0.5));
 
         FeedbackRecord lower = new FeedbackRecord();
         lower.setWorkItemId(2L);
@@ -37,7 +38,8 @@ class FeedbackLearningTests {
         lower.setAutoRank(1);
         lower.setManagerRank(2);
         lower.setScore(50.0);
-        lower.setFeatureSnapshot(Map.of("deadline", 0.2, "businessValue", 0.5, "stakeholderPriority", 0.5, "dependencyPressure", 0.5, "effortFavorability", 0.5));
+        lower.setFeatureSnapshot(Map.of("deadline", 0.2, "businessValue", 0.5, "stakeholderPriority", 0.5,
+                "dependencyPressure", 0.5, "effortFavorability", 0.5));
 
         LearnedWeights updated = service.learnFromFeedback(List.of(higher, lower), weights);
         assertNotNull(updated);
@@ -58,12 +60,14 @@ class FeedbackLearningTests {
         FeedbackRecord r1 = new FeedbackRecord();
         r1.setManagerRank(1);
         r1.setScore(30.0);
-        r1.setFeatureSnapshot(Map.of("deadline", 1.0, "businessValue", 0.0, "stakeholderPriority", 0.0, "dependencyPressure", 0.0, "effortFavorability", 0.0));
+        r1.setFeatureSnapshot(Map.of("deadline", 1.0, "businessValue", 0.0, "stakeholderPriority", 0.0,
+                "dependencyPressure", 0.0, "effortFavorability", 0.0));
 
         FeedbackRecord r2 = new FeedbackRecord();
         r2.setManagerRank(2);
         r2.setScore(70.0);
-        r2.setFeatureSnapshot(Map.of("deadline", 0.0, "businessValue", 0.0, "stakeholderPriority", 0.0, "dependencyPressure", 0.0, "effortFavorability", 0.0));
+        r2.setFeatureSnapshot(Map.of("deadline", 0.0, "businessValue", 0.0, "stakeholderPriority", 0.0,
+                "dependencyPressure", 0.0, "effortFavorability", 0.0));
 
         // Delta on deadline: 0.02 * (1.0 - 0.0) = +0.02
         // Pre-norm: deadline = 0.22, other 4 remain 0.20
@@ -86,8 +90,8 @@ class FeedbackLearningTests {
         weights.setDependencyPressureWeight(0.20);
         weights.setEffortFavorabilityWeight(0.20);
 
-        double[] higher = new double[] {1.0, 0.0, 0.0, 0.0, 0.0};
-        double[] lower = new double[] {0.0, 0.0, 0.0, 0.0, 0.0};
+        double[] higher = new double[] { 1.0, 0.0, 0.0, 0.0, 0.0 };
+        double[] lower = new double[] { 0.0, 0.0, 0.0, 0.0, 0.0 };
         // Delta: 0.01 * (1.0 - 0.0) = +0.01
         // Pre-norm: 0.21, other 4 are 0.20 -> sum = 1.01
         LearnedWeights updated = service.applyPairwiseAdjustment(weights, higher, lower);
@@ -107,7 +111,8 @@ class FeedbackLearningTests {
 
         FeedbackLearningService service = new FeedbackLearningService();
         // Negative delta on deadline to drive it below 0.01
-        LearnedWeights updated = service.applyPairwiseAdjustment(weights, new double[] {0.0, 0.5, 0.5, 0.5, 0.5}, new double[] {1.0, 0.5, 0.5, 0.5, 0.5});
+        LearnedWeights updated = service.applyPairwiseAdjustment(weights, new double[] { 0.0, 0.5, 0.5, 0.5, 0.5 },
+                new double[] { 1.0, 0.5, 0.5, 0.5, 0.5 });
         assertTrue(updated.getDeadlineWeight() >= 0.009); // Clipped at 0.01 pre-norm
         assertEquals(1.0, updated.sum(), 0.0001);
     }
@@ -165,24 +170,31 @@ class FeedbackLearningTests {
                 .effortEstimate(FieldValue.of(5.0, FieldStatus.PROVIDED, 1.0, null))
                 .build();
 
-        // Under 20 events (e.g. 19): Hybrid scorer MUST use rule-based default weights (0.35, 0.30...)
-        // Rule score A: 0.35 * (1 - 80/90 = 0.111) + 0.30 * 1.0 + 0.15 * 0.444 + 0.05 * 0.5 = ~0.43
-        // Rule score B: 0.35 * (1 - 1/90 = 0.988) + 0.30 * 0.0 + 0.15 * 0.444 + 0.05 * 0.5 = ~0.43
+        // Under 20 events (e.g. 19): Hybrid scorer MUST use rule-based default weights
+        // (0.35, 0.30...)
+        // Rule score A: 0.35 * (1 - 80/90 = 0.111) + 0.30 * 1.0 + 0.15 * 0.444 + 0.05 *
+        // 0.5 = ~0.43
+        // Rule score B: 0.35 * (1 - 1/90 = 0.988) + 0.30 * 0.0 + 0.15 * 0.444 + 0.05 *
+        // 0.5 = ~0.43
         // With BV=10 vs BV=1, let's verify exact behavior:
         HybridPriorityScorer scorer19 = new HybridPriorityScorer(weights, 19L);
         List<PriorityResult> results19 = scorer19.scoreBatch(List.of(itemA, itemB));
 
-        // At exactly 20 events: Hybrid scorer MUST switch to ML learned weights (deadline=0.80)
+        // At exactly 20 events: Hybrid scorer MUST switch to ML learned weights
+        // (deadline=0.80)
         HybridPriorityScorer scorer20 = new HybridPriorityScorer(weights, 20L);
         List<PriorityResult> results20 = scorer20.scoreBatch(List.of(itemA, itemB));
 
-        // Under learned weights (deadline weight 0.80), Task B (due tomorrow) easily beats Task A
+        // Under learned weights (deadline weight 0.80), Task B (due tomorrow) easily
+        // beats Task A
         assertEquals("B", results20.get(0).getWorkItemId());
         assertEquals(1, results20.get(0).getRank());
         assertTrue(results20.get(0).getScore() > 70.0);
 
-        // At 19, the breakdown must reflect default rule-based deadline weight (35%), not 80%
-        // In default weights, item A business value factor is ~30, whereas in learned weights it's only 5%
+        // At 19, the breakdown must reflect default rule-based deadline weight (35%),
+        // not 80%
+        // In default weights, item A business value factor is ~30, whereas in learned
+        // weights it's only 5%
         assertNotEquals(results19.get(0).getFactorBreakdown().get("deadlineUrgency"),
                 results20.get(0).getFactorBreakdown().get("deadlineUrgency"));
     }
@@ -200,15 +212,16 @@ class FeedbackLearningTests {
 
         FeedbackLearningService service = new FeedbackLearningService();
         LearnedWeights adjusted = service.applyPairwiseAdjustment(weights,
-                new double[] {0.5, 0.5, 0.5, 0.5, 0.5},
-                new double[] {0.5, 0.5, 0.5, 0.5, 0.5});
+                new double[] { 0.5, 0.5, 0.5, 0.5, 0.5 },
+                new double[] { 0.5, 0.5, 0.5, 0.5, 0.5 });
         assertEquals(1.0, adjusted.sum(), 0.0001);
     }
 
     @Test
     void pairwiseComparisonHandlesHigherFeatureScoreDifference() {
         FeedbackLearningService service = new FeedbackLearningService();
-        double[] updated = service.updateVector(new double[] {0.5, 0.5, 0.5, 0.5, 0.5}, new double[] {0.9, 0.8, 0.7, 0.6, 0.5}, new double[] {0.1, 0.2, 0.3, 0.4, 0.5});
+        double[] updated = service.updateVector(new double[] { 0.5, 0.5, 0.5, 0.5, 0.5 },
+                new double[] { 0.9, 0.8, 0.7, 0.6, 0.5 }, new double[] { 0.1, 0.2, 0.3, 0.4, 0.5 });
         assertEquals(5, updated.length);
         // delta for index 0 is 0.01 * (0.9 - 0.1) = 0.008 -> 0.508
         assertEquals(0.508, updated[0], 0.0001);
