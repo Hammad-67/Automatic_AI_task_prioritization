@@ -37,6 +37,17 @@ public class PrioritizationService {
         });
     }
 
+    public LearnedWeights getTenantWeightsSnapshot(Long tenantId) {
+        LearnedWeights live = getTenantWeights(tenantId);
+        synchronized (live) {
+            LearnedWeights copy = new LearnedWeights();
+            copy.setTenantId(live.getTenantId());
+            copy.setFeedbackCount(live.getFeedbackCount());
+            copy.fromArray(live.asArray());
+            return copy;
+        }
+    }
+
     public List<WorkItem> fetchItems(Long tenantId, String sourceSystem) {
         if (sourceSystem != null && !sourceSystem.isBlank()) {
             for (PmoConnector connector : connectors) {
@@ -51,6 +62,7 @@ public class PrioritizationService {
     public List<WorkItem> inferMissingFields(List<WorkItem> items, Long tenantId) {
         List<WorkItem> enriched = new ArrayList<>();
         for (WorkItem item : items) {
+            if (item == null) continue;
             WorkItem resolved = inferenceService.inferMissingFields(item, items);
             resolved.setTenantId(tenantId);
             enriched.add(resolved);
@@ -112,11 +124,14 @@ public class PrioritizationService {
             if (d != null) {
                 r.setManagerRank(d.getManagerRank());
                 r.setReviewStatus(d.getReviewStatus());
+                applyCorrectedFields(r, d.getCorrectedFields());
             }
         }
         LearnedWeights weights = getTenantWeights(tenantId);
-        feedbackLearningService.learnFromFeedback(records, weights);
-        feedbackLearningService.applyFeedbackCount(weights, decisions.size());
+        synchronized (weights) {
+            feedbackLearningService.learnFromFeedback(records, weights);
+            feedbackLearningService.applyFeedbackCount(weights, decisions.size());
+        }
     }
 
     public List<FeedbackRecord> createFeedbackRecords(String batchId, Long tenantId, List<WorkItem> items,
@@ -127,5 +142,31 @@ public class PrioritizationService {
 
     public void learnReviewBatch(List<FeedbackRecord> records, LearnedWeights weights) {
         feedbackLearningService.learnFromFeedback(records, weights);
+    }
+
+    private void applyCorrectedFields(FeedbackRecord record, Map<String, Object> correctedFields) {
+        if (record == null || correctedFields == null || correctedFields.isEmpty()) {
+            return;
+        }
+        Map<String, Double> snapshot = record.getFeatureSnapshot();
+        if (snapshot == null) {
+            snapshot = new HashMap<>();
+            record.setFeatureSnapshot(snapshot);
+        }
+        if (correctedFields.get("businessValue") instanceof Number bv) {
+            snapshot.put("businessValue", FeatureExtractor.normalizeBusinessValue(bv.intValue()));
+        }
+        if (correctedFields.get("stakeholderPriority") instanceof Number sp) {
+            snapshot.put("stakeholderPriority", FeatureExtractor.normalizeBusinessValue(sp.intValue()));
+        }
+        if (correctedFields.get("deadline") instanceof String dateStr && !dateStr.isBlank()) {
+            try {
+                java.time.LocalDate due = java.time.LocalDate.parse(dateStr);
+                long days = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), due);
+                double urg = days <= 0 ? 1.0 : (days >= 90 ? 0.05 : 1.0 - (days / 90.0));
+                snapshot.put("deadline", urg);
+            } catch (Exception ignored) {
+            }
+        }
     }
 }

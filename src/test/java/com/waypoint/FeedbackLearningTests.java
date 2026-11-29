@@ -257,4 +257,60 @@ class FeedbackLearningTests {
         ReviewStatus status = ReviewStatus.PENDING;
         assertEquals("PENDING", status.name());
     }
+
+    @Test
+    void concurrentReviewsDoNotLoseFeedbackCountUpdates() throws Exception {
+        com.waypoint.api.PrioritizationService service = new com.waypoint.api.PrioritizationService(List.of());
+        Long tenantId = 42L;
+        int threads = 12;
+        int batchSize = 8;
+
+        java.util.List<String> batchIds = new java.util.ArrayList<>();
+        java.util.List<java.util.List<com.waypoint.api.dto.ReviewRequest.Decision>> decisionBatches = new java.util.ArrayList<>();
+
+        for (int b = 0; b < threads; b++) {
+            String batchId = "conc-batch-" + b;
+            batchIds.add(batchId);
+            java.util.List<WorkItem> items = new java.util.ArrayList<>();
+            java.util.List<PriorityResult> results = new java.util.ArrayList<>();
+            java.util.List<com.waypoint.api.dto.ReviewRequest.Decision> decisions = new java.util.ArrayList<>();
+            for (int i = 0; i < batchSize; i++) {
+                String id = "c" + b + "_" + i;
+                items.add(WorkItem.builder().id(id)
+                        .businessValue(FieldValue.of(1 + (i % 10), FieldStatus.PROVIDED, 1.0, null))
+                        .stakeholderPriority(FieldValue.of(1 + ((i + 3) % 10), FieldStatus.PROVIDED, 1.0, null))
+                        .effortEstimate(FieldValue.of((double) (1 + i), FieldStatus.PROVIDED, 1.0, null))
+                        .build());
+                results.add(new PriorityResult(id, 50.0 - i, i + 1, Map.of(), "rule", ReviewStatus.PENDING, null));
+                com.waypoint.api.dto.ReviewRequest.Decision dec = new com.waypoint.api.dto.ReviewRequest.Decision();
+                dec.setWorkItemId(id);
+                dec.setManagerRank(batchSize - i);
+                dec.setReviewStatus("OVERRIDDEN");
+                decisions.add(dec);
+            }
+            service.recordBatch(batchId, tenantId, items, results);
+            decisionBatches.add(decisions);
+        }
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        java.util.concurrent.CountDownLatch startGate = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>();
+        for (int b = 0; b < threads; b++) {
+            final int idx = b;
+            futures.add(pool.submit(() -> {
+                startGate.await();
+                service.processReview(tenantId, batchIds.get(idx), decisionBatches.get(idx));
+                return null;
+            }));
+        }
+        startGate.countDown();
+        for (java.util.concurrent.Future<?> f : futures) {
+            f.get();
+        }
+        pool.shutdown();
+
+        LearnedWeights finalWeights = service.getTenantWeightsSnapshot(tenantId);
+        assertEquals(threads * batchSize, finalWeights.getFeedbackCount());
+        assertEquals(1.0, finalWeights.sum(), 0.0001);
+    }
 }

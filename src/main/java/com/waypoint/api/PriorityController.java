@@ -47,8 +47,11 @@ public class PriorityController {
             emptyResponse.setItems(new ArrayList<>());
             return ResponseEntity.ok(emptyResponse);
         }
+        if (items.stream().anyMatch(Objects::isNull)) {
+            return ResponseEntity.badRequest().build();
+        }
 
-        LearnedWeights learnedWeights = prioritizationService.getTenantWeights(tenantId);
+        LearnedWeights learnedWeights = prioritizationService.getTenantWeightsSnapshot(tenantId);
         List<WorkItem> enriched = prioritizationService.inferMissingFields(items, tenantId);
 
         boolean useMl = learnedWeights != null && learnedWeights.getFeedbackCount() != null && learnedWeights.getFeedbackCount() >= 20;
@@ -68,7 +71,7 @@ public class PriorityController {
             itemResult.setWorkItem(item);
             PriorityResult pr = resultMap.get(String.valueOf(item.getId()));
             itemResult.setResult(pr);
-            itemResult.setNeedsFieldReview(false);
+            itemResult.setNeedsFieldReview(needsReview(item));
             output.add(itemResult);
         }
 
@@ -81,6 +84,17 @@ public class PriorityController {
         response.setScoringMethod(method);
         response.setItems(output);
         return ResponseEntity.ok(response);
+    }
+
+    private boolean needsReview(WorkItem item) {
+        return isNotProvided(item.getDeadline())
+                || isNotProvided(item.getBusinessValue())
+                || isNotProvided(item.getStakeholderPriority())
+                || isNotProvided(item.getEffortEstimate());
+    }
+
+    private boolean isNotProvided(com.waypoint.domain.FieldValue<?> fv) {
+        return fv == null || fv.getStatus() != com.waypoint.domain.FieldStatus.PROVIDED;
     }
 
     @PostMapping("/review")

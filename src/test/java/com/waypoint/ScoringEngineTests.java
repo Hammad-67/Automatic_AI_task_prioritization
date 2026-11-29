@@ -177,4 +177,30 @@ class ScoringEngineTests {
         assertEquals(26.67, resA.getFactorBreakdown().get("businessValue"), 0.06);
         assertEquals(13.33, resA.getFactorBreakdown().get("stakeholderPriority"), 0.06);
     }
+
+    @Test
+    void outOfBoundsInputsAreClampedSoScoresRemainBoundedInZeroToHundred() {
+        WorkItem extremeHigh = WorkItem.builder().id("extremeHigh")
+                .deadline(FieldValue.of(LocalDate.now().minusDays(5), FieldStatus.PROVIDED, 1.0, null))
+                .businessValue(FieldValue.of(1000, FieldStatus.PROVIDED, 1.0, null))
+                .stakeholderPriority(FieldValue.of(1000, FieldStatus.PROVIDED, 1.0, null))
+                .blockingCount(100)
+                .effortEstimate(FieldValue.of(-3.0, FieldStatus.PROVIDED, 1.0, null))
+                .build();
+        WorkItem extremeLow = WorkItem.builder().id("extremeLow")
+                .deadline(FieldValue.of(LocalDate.now().plusDays(365), FieldStatus.PROVIDED, 1.0, null))
+                .businessValue(FieldValue.of(-50, FieldStatus.PROVIDED, 1.0, null))
+                .stakeholderPriority(FieldValue.of(-50, FieldStatus.PROVIDED, 1.0, null))
+                .blockingCount(-4)
+                .effortEstimate(FieldValue.of(1e12, FieldStatus.PROVIDED, 1.0, null))
+                .build();
+
+        RuleBasedPriorityScorer scorer = new RuleBasedPriorityScorer();
+        List<PriorityResult> results = scorer.scoreBatch(List.of(extremeHigh, extremeLow));
+        for (PriorityResult res : results) {
+            assertTrue(Double.isFinite(res.getScore()), "score must be finite");
+            assertTrue(res.getScore() >= 0.0 && res.getScore() <= 100.0,
+                    "score out of [0, 100]: " + res.getScore());
+        }
+    }
 }

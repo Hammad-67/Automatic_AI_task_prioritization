@@ -46,8 +46,8 @@ public class KnowledgeSearchService {
             }
 
             if (score > 0) {
-                String snippet = buildSnippet(concat(entry), q);
-                results.add(new KnowledgeSearchResult(entry.getId(), entry.getWorkItemId(), entry.getTitle(), snippet, score));
+                String snippet = buildSnippet(concat(entry), q, terms);
+                results.add(new KnowledgeSearchResult(entry.getId(), entry.getWorkItemId(), entry.getTitle(), snippet, entry.getTags(), score));
             }
         }
         results.sort(Comparator.comparingInt(KnowledgeSearchResult::getRelevanceScore).reversed());
@@ -63,12 +63,45 @@ public class KnowledgeSearchService {
                 entry.getTags() == null ? "" : entry.getTags());
     }
 
-    private String buildSnippet(String text, String query) {
-        String target = query.trim();
-        int index = text.toLowerCase(Locale.ROOT).indexOf(target.toLowerCase(Locale.ROOT));
-        if (index < 0) return text.length() > 120 ? text.substring(0, 120) + "..." : text;
+    private String buildSnippet(String text, String query, List<String> terms) {
+        String normalized = text == null ? "" : text.replaceAll("\\s+", " ").trim();
+        if (normalized.isEmpty()) return "";
+        String lower = normalized.toLowerCase(Locale.ROOT);
+        String target = query.trim().toLowerCase(Locale.ROOT);
+        int matchLen = target.length();
+        int index = lower.indexOf(target);
+        if (index < 0 && terms != null) {
+            for (String term : terms) {
+                if (!term.isBlank()) {
+                    int idx = lower.indexOf(term);
+                    if (idx >= 0) {
+                        index = idx;
+                        matchLen = term.length();
+                        break;
+                    }
+                }
+            }
+        }
+        if (index < 0) {
+            if (normalized.length() <= 120) return normalized;
+            int cut = normalized.lastIndexOf(' ', 120);
+            return normalized.substring(0, cut > 40 ? cut : 120) + "...";
+        }
         int start = Math.max(0, index - 40);
-        int end = Math.min(text.length(), index + target.length() + 40);
-        return text.substring(start, end).replaceAll("\\s+", " ");
+        if (start > 0 && normalized.charAt(start - 1) != ' ') {
+            int nextSpace = normalized.indexOf(' ', start);
+            if (nextSpace >= 0 && nextSpace < index) {
+                start = nextSpace + 1;
+            }
+        }
+        int end = Math.min(normalized.length(), index + matchLen + 40);
+        if (end < normalized.length() && normalized.charAt(end) != ' ') {
+            int prevSpace = normalized.lastIndexOf(' ', end);
+            if (prevSpace > index + matchLen) {
+                end = prevSpace;
+            }
+        }
+        String slice = normalized.substring(start, end).trim();
+        return (start > 0 ? "..." : "") + slice + (end < normalized.length() ? "..." : "");
     }
 }

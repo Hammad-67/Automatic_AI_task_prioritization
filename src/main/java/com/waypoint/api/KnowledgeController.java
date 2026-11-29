@@ -11,19 +11,24 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.file.*;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 @RestController
 @RequestMapping("/api/v1")
 public class KnowledgeController {
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
+            ".txt", ".md", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".csv", ".json", ".log", ".yml", ".yaml", ".xml");
     private final KnowledgeEntryRepository knowledgeEntryRepository;
     private final Path storageDir;
+    private final AtomicLong attachmentIds = new AtomicLong(1L);
 
     public KnowledgeController(KnowledgeEntryRepository knowledgeEntryRepository) {
         this.knowledgeEntryRepository = knowledgeEntryRepository;
-        this.storageDir = Paths.get("./knowledge-attachments");
+        this.storageDir = Paths.get("./knowledge-attachments").toAbsolutePath().normalize();
         try {
             Files.createDirectories(this.storageDir);
         } catch (IOException e) {
@@ -61,19 +66,43 @@ public class KnowledgeController {
             return ResponseEntity.status(403).body(Map.of("error", "tenant mismatch"));
         }
         try {
-            String filename = file.getOriginalFilename() == null ? "upload" : file.getOriginalFilename();
-            Path target = storageDir.resolve(id + "-" + filename);
+            String rawName = file.getOriginalFilename();
+            if (rawName == null || rawName.isBlank()) {
+                rawName = "upload.txt";
+            }
+            if (rawName.contains("..") || rawName.contains("/") || rawName.contains("\\") || rawName.indexOf('\0') >= 0) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Invalid filename"));
+            }
+            if (rawName.length() > 120) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Filename exceeds maximum length"));
+            }
+            String safeName = rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+            int dotIdx = safeName.lastIndexOf('.');
+            String ext = dotIdx >= 0 ? safeName.substring(dotIdx).toLowerCase(Locale.ROOT) : "";
+            if (!ALLOWED_EXTENSIONS.contains(ext)) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Unsupported file extension"));
+            }
+
+            long attachmentId = attachmentIds.getAndIncrement();
+            Path target = storageDir.resolve(id + "-" + attachmentId + "-" + safeName).normalize();
+            if (!target.startsWith(storageDir)) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Invalid upload target"));
+            }
             Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
+
             KnowledgeAttachment attachment = new KnowledgeAttachment();
+            attachment.setId(attachmentId);
             attachment.setKnowledgeEntryId(id);
-            attachment.setFilename(filename);
+            attachment.setFilename(safeName);
             attachment.setContentType(file.getContentType());
-            attachment.setStoragePath(target.toString());
+            attachment.setStoragePath(target.getFileName().toString());
             attachment.setUploadedAt(LocalDateTime.now());
-            entry.getAttachments().add(attachment);
-            knowledgeEntryRepository.save(entry);
-            return ResponseEntity.ok(Map.of("id", attachment.getId(), "filename", filename, "storagePath", target.toString()));
-        } catch (IOException e) {
+            synchronized (entry) {
+                entry.getAttachments().add(attachment);
+                knowledgeEntryRepository.save(entry);
+            }
+            return ResponseEntity.ok(Map.of("id", attachmentId, "filename", safeName, "storagePath", attachment.getStoragePath()));
+        } catch (IOException | InvalidPathException e) {
             return ResponseEntity.internalServerError().body(Map.of("error", "upload failed"));
         }
     }

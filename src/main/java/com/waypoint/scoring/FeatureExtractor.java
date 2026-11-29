@@ -26,27 +26,35 @@ public class FeatureExtractor {
     }
 
     public static double normalizeBusinessValue(int value) {
-        return (value - 1) / 9.0;
+        int clamped = Math.max(1, Math.min(10, value));
+        return (clamped - 1) / 9.0;
     }
 
     public static double dependencyPressure(WorkItem item, List<WorkItem> batch) {
         if (batch == null || batch.isEmpty()) return 0.0;
-        int max = batch.stream().mapToInt(WorkItem::getBlockingCount).max().orElse(0);
+        int max = batch.stream()
+                .filter(java.util.Objects::nonNull)
+                .mapToInt(w -> Math.max(0, w.getBlockingCount()))
+                .max()
+                .orElse(0);
         if (max <= 0) return 0.0;
-        return item.getBlockingCount() / (double) max;
+        int count = Math.max(0, item.getBlockingCount());
+        return Math.min(1.0, count / (double) max);
     }
 
     public static double effortFavorability(WorkItem item, List<WorkItem> batch) {
         FieldValue<Double> effortEstimate = item.getEffortEstimate();
-        if (effortEstimate == null || effortEstimate.getValue() == null) return 0.5;
-        double max = batch == null || batch.isEmpty() ? effortEstimate.getValue() : batch.stream()
+        if (effortEstimate == null || effortEstimate.getValue() == null || !Double.isFinite(effortEstimate.getValue())) return 0.5;
+        double itemEffort = Math.max(0.0, effortEstimate.getValue());
+        double max = batch == null || batch.isEmpty() ? itemEffort : batch.stream()
+                .filter(java.util.Objects::nonNull)
                 .map(WorkItem::getEffortEstimate)
-                .filter(v -> v != null && v.getValue() != null)
-                .mapToDouble(FieldValue::getValue)
+                .filter(v -> v != null && v.getValue() != null && Double.isFinite(v.getValue()))
+                .mapToDouble(v -> Math.max(0.0, v.getValue()))
                 .max()
-                .orElse(effortEstimate.getValue());
+                .orElse(itemEffort);
         if (max <= 0) return 0.5;
-        return 1.0 - (effortEstimate.getValue() / max);
+        return Math.max(0.0, Math.min(1.0, 1.0 - (itemEffort / max)));
     }
 
     public static ScoringFeatures extractFeatures(WorkItem item, List<WorkItem> batch) {
@@ -57,7 +65,7 @@ public class FeatureExtractor {
                         ? normalizeBusinessValue(item.getBusinessValue().getValue())
                         : 0.5,
                 item.getStakeholderPriority() != null && item.getStakeholderPriority().getValue() != null
-                        ? (item.getStakeholderPriority().getValue() - 1) / 9.0
+                        ? normalizeBusinessValue(item.getStakeholderPriority().getValue())
                         : 0.5,
                 dependencyPressure(item, batch),
                 effortFavorability(item, batch)

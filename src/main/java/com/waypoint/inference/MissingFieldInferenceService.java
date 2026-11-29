@@ -103,7 +103,7 @@ public class MissingFieldInferenceService {
         String description = item.getDescription() == null ? "" : item.getDescription();
         int wordCount = description.trim().isEmpty() ? 0 : description.trim().split("\\s+").length;
         double estimated = Math.max(1.0, Math.min(13.0, wordCount / 15.0));
-        item.setEffortEstimate(FieldValue.of(estimated, FieldStatus.INFERRED, 0.3, "Estimated effort based on description size."));
+        item.setEffortEstimate(FieldValue.of(estimated, FieldStatus.INFERRED, 0.3, "Placeholder estimate based on description length (not calibrated to story points; review recommended)."));
     }
 
     private boolean containsAny(String text, String... needles) {
