@@ -1,0 +1,30 @@
+[
+  {
+    "id": 501,
+    "ref": 12,
+    "version": 4,
+    "subject": "Migrate invoice queue worker",
+    "description": "Critical contract compliance fix",
+    "due_date": "2026-12-10",
+    "total_points": 5.0,
+    "is_blocked": true,
+    "is_closed": false,
+    "status_extra_info": { "name": "In progress", "is_closed": false },
+    "attributes_values": {
+      "business_value": 8,
+      "stakeholder_priority": 9
+    }
+  },
+  {
+    "id": 502,
+    "ref": 13,
+    "version": 2,
+    "subject": "Archive old onboarding docs",
+    "description": "Routine cleanup",
+    "due_date": null,
+    "total_points": null,
+    "is_blocked": false,
+    "is_closed": true,
+    "status_extra_info": { "name": "Done", "is_closed": true }
+  }
+]

@@ -1,20 +1,48 @@
 package com.waypoint.knowledge;
 
+import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+@Entity
+@Table(name = "knowledge_entries", indexes = {
+        @Index(name = "idx_knowledge_tenant", columnList = "tenant_id")
+})
 public class KnowledgeEntry {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "tenant_id", nullable = false)
     private Long tenantId;
-    private Object workItemId;
+
+    @Column(name = "work_item_id", length = 255)
+    private String workItemId;
+
+    @Column(length = 500)
     private String title;
+
+    @Column(name = "steps_followed", columnDefinition = "TEXT")
     private String stepsFollowed;
+
+    @Column(name = "issues_faced", columnDefinition = "TEXT")
     private String issuesFaced;
+
+    @Column(name = "solutions_used", columnDefinition = "TEXT")
     private String solutionsUsed;
+
+    @Column(length = 1000)
     private String tags;
+
+    @Column(name = "created_by", length = 128)
     private String createdBy;
+
+    @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "knowledge_entry_id")
     private List<KnowledgeAttachment> attachments = new ArrayList<>();
 
     public KnowledgeEntry() {}
@@ -24,7 +52,7 @@ public class KnowledgeEntry {
     public Long getTenantId() { return tenantId; }
     public void setTenantId(Long tenantId) { this.tenantId = tenantId; }
     public Object getWorkItemId() { return workItemId; }
-    public void setWorkItemId(Object workItemId) { this.workItemId = workItemId; }
+    public void setWorkItemId(Object workItemId) { this.workItemId = workItemId == null ? null : String.valueOf(workItemId); }
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
     public String getStepsFollowed() { return stepsFollowed; }

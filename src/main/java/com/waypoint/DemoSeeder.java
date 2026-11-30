@@ -30,6 +30,11 @@ public class DemoSeeder implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        Tenant existing = tenantRepository.findByName("demo-tenant").orElse(null);
+        if (existing != null) {
+            System.out.println("DEMO TENANT ID=" + existing.getId() + " ALREADY EXISTS (skipping demo re-seed)");
+            return;
+        }
         String apiKey = ApiKeyGenerator.generateApiKey();
         Tenant tenant = tenantRepository.save(new Tenant("demo-tenant", ApiKeyGenerator.hash(apiKey)));
         System.out.println("DEMO TENANT ID=" + tenant.getId() + " API_KEY=" + apiKey);

@@ -1,0 +1,47 @@
+{
+  "_type": "Collection",
+  "total": 2,
+  "count": 2,
+  "_embedded": {
+    "elements": [
+      {
+        "_type": "WorkPackage",
+        "id": 101,
+        "lockVersion": 3,
+        "subject": "Fix payment webhook TLS handshake",
+        "description": {
+          "format": "markdown",
+          "raw": "Critical security compliance outage on checkout SLA webhooks.",
+          "html": "<p>Critical security compliance outage on checkout SLA webhooks.</p>"
+        },
+        "dueDate": "2026-12-05",
+        "estimatedTime": "PT6H",
+        "percentageDone": 25,
+        "customField1": 9,
+        "customField2": 8,
+        "_links": {
+          "type": { "href": "/api/v3/types/1", "title": "Task" },
+          "status": { "href": "/api/v3/statuses/7", "title": "In progress" }
+        }
+      },
+      {
+        "_type": "WorkPackage",
+        "id": 102,
+        "lockVersion": 1,
+        "subject": "Core Platform Q1 Milestone",
+        "description": {
+          "format": "markdown",
+          "raw": "Minor cosmetic cleanup someday",
+          "html": "<p>Minor cosmetic cleanup someday</p>"
+        },
+        "dueDate": null,
+        "estimatedTime": null,
+        "percentageDone": 0,
+        "_links": {
+          "type": { "href": "/api/v3/types/4", "title": "Milestone" },
+          "status": { "href": "/api/v3/statuses/1", "title": "New" }
+        }
+      }
+    ]
+  }
+}

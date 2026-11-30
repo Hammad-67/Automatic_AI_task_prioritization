@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -24,7 +24,6 @@ public class KnowledgeController {
             ".txt", ".md", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".csv", ".json", ".log", ".yml", ".yaml", ".xml");
     private final KnowledgeEntryRepository knowledgeEntryRepository;
     private final Path storageDir;
-    private final AtomicLong attachmentIds = new AtomicLong(1L);
 
     public KnowledgeController(KnowledgeEntryRepository knowledgeEntryRepository) {
         this.knowledgeEntryRepository = knowledgeEntryRepository;
@@ -83,25 +82,26 @@ public class KnowledgeController {
                 return ResponseEntity.badRequest().body(Map.of("error", "Unsupported file extension"));
             }
 
-            long attachmentId = attachmentIds.getAndIncrement();
-            Path target = storageDir.resolve(id + "-" + attachmentId + "-" + safeName).normalize();
+            String uniquePrefix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+            Path target = storageDir.resolve(id + "-" + uniquePrefix + "-" + safeName).normalize();
             if (!target.startsWith(storageDir)) {
                 return ResponseEntity.badRequest().body(Map.of("error", "Invalid upload target"));
             }
             Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
 
             KnowledgeAttachment attachment = new KnowledgeAttachment();
-            attachment.setId(attachmentId);
-            attachment.setKnowledgeEntryId(id);
             attachment.setFilename(safeName);
             attachment.setContentType(file.getContentType());
             attachment.setStoragePath(target.getFileName().toString());
             attachment.setUploadedAt(LocalDateTime.now());
+            Long savedId;
             synchronized (entry) {
                 entry.getAttachments().add(attachment);
-                knowledgeEntryRepository.save(entry);
+                KnowledgeEntry savedEntry = knowledgeEntryRepository.saveAndFlush(entry);
+                List<KnowledgeAttachment> savedList = savedEntry.getAttachments();
+                savedId = savedList.get(savedList.size() - 1).getId();
             }
-            return ResponseEntity.ok(Map.of("id", attachmentId, "filename", safeName, "storagePath", attachment.getStoragePath()));
+            return ResponseEntity.ok(Map.of("id", savedId, "filename", safeName, "storagePath", attachment.getStoragePath()));
         } catch (IOException | InvalidPathException e) {
             return ResponseEntity.internalServerError().body(Map.of("error", "upload failed"));
         }

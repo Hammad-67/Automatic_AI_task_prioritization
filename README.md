@@ -4,51 +4,34 @@ Waypoint is a modular platform for software project managers that combines prior
 
 ## Tech decisions
 
-- Backend: Java 17, Spring Boot 3.3.3, Maven
-- Persistence: H2 by default; PostgreSQL via the `postgres` profile with `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD`
-- Auth: custom API-key authentication using SHA-256 hashed keys on each request
-- Frontend: a single dashboard file loaded from a local HTTP server using React 18 + Babel Standalone and the classic JSX transform
-- Knowledge attachments are stored on disk under `./knowledge-attachments` unless overridden via `waypoint.knowledge.storage-dir`
-- Embeddings are intentionally a no-op deterministic hash implementation until a real model is enabled
+- **Backend**: Java 17, Spring Boot 3.3.3, Maven
+- **Persistence**: Spring Data JPA across all core state (`tenants`, `learned_weights`, `feedback_records`, `knowledge_entries`, `knowledge_attachments`). H2 by default; PostgreSQL via the `postgres` profile (`DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`).
+- **Auth & CORS**: SHA-256 hashed per-tenant API keys (`X-Api-Key`), admin tenant bootstrap (`X-Admin-Secret`), high-precedence CORS filter covering 401/403 error responses as well as preflight `OPTIONS`.
+- **PMO Connectors**: OpenProject v3 REST API (`GET /api/v3/work_packages`, `PATCH /api/v3/work_packages/{id}` with `lockVersion`) and Taiga REST API (`POST /api/v1/auth`, `GET /api/v1/userstories`, `PATCH /api/v1/userstories/{id}` with `version`) via Spring `RestClient`.
+- **Frontend**: [ui/dashboard.html](ui/dashboard.html) served over HTTP (`python -m http.server 8095 --bind 127.0.0.1`), defaulting to `http://localhost:8080`, using native `<dialog>` modals and `<progress>` score bars.
+- **Embeddings**: Deterministic hash baseline (`waypoint.embeddings.enabled=false` by default) paired with field-weighted keyword search.
+
+## Architectural Findings & Research Limitations
+
+1. **Batch-Dependent Normalization vs. Fixed Caps**:
+   - Currently, `FeatureExtractor` scales `dependencyPressure` (`blockingCount / max(batch)`) and `effortFavorability` (`1 - effort / max(batch)`) relative to the maximum value in the current batch. This preserves relative discrimination and matches the `47.0` / `17.0` hand-calculated spec, **but causes rank reversal**: in property tests (`waypoint_eval_extra.py properties`), adding a single extreme outlier task swapped existing pairs in **98%** of batches (mean `3.47` of `45` pairs swapped). Switching to fixed domain caps (e.g. `13` story points, `5` blockers) would stabilize cross-batch ranks at the cost of altering batch-relative sensitivity.
+2. **Effort Word-Count Heuristic (Negative Experimental Result)**:
+   - Evaluated against `400` real Jira issues per project from the Deep-SE benchmark (`giseldo/deep-se`), `wordCount / 15.0` failed to beat a constant median-`3` baseline:
+     - `usergrid`: Spearman `+0.281`, Engine MAE **`2.00`** vs. always-guess-`3` MAE **`0.89`**
+     - `mesos`: Spearman `+0.023`, Engine MAE **`3.17`** vs. always-guess-`3` MAE **`1.47`**
+   - Reason: real story points cluster tightly around the mode (`249/482` `usergrid` issues are `3.0`). The heuristic is therefore explicitly flagged as an uncalibrated placeholder in both the API rationale and the dashboard UI, and only contributes `5%` weight by default.
+3. **API Boundary Range Policy**:
+   - `businessValue` and `stakeholderPriority` are valid in `[1, 10]`. Minor off-by-one values near the boundary (`0` or `11`) are safely clamped, while wild out-of-range inputs (`< 0` or `> 12`, e.g. `-5` or `1000`) and negative `effortEstimate` / `blockingCount` are **rejected with HTTP `400`** so upstream connector bugs surface immediately instead of being silently masked.
 
 ## Run
 
-1. `mvn clean package`
-2. `java -jar target/waypoint-0.0.1-SNAPSHOT.jar --spring.profiles.active=demo`
-3. `mvn test`
-4. Open `ui/dashboard.html` via a local HTTP server, for example: `python -m http.server 8000` from the project root, then visit `http://localhost:8000/ui/dashboard.html`
+1. `mvn package`
+2. `java -jar target/waypoint-0.0.1-SNAPSHOT.jar --spring.profiles.active=demo --server.port=8080`
+3. Open `ui/dashboard.html` via a local HTTP server, e.g. `python -m http.server 8095 --bind 127.0.0.1`, then visit `http://127.0.0.1:8095/ui/dashboard.html`
 
-The app listens on port `8081` by default to avoid conflicts with other local services. Update the connection in the dashboard if you change the port.
+## Persistent File-Backed or Postgres Startup
 
-## Example curl calls
-
-### Create tenant
-`curl -X POST http://localhost:8081/api/v1/admin/tenants -H "X-Admin-Secret: change-me" -H "Content-Type: application/json" -d '{"name":"demo"}'`
-
-### Prioritize tasks
-`curl -X POST http://localhost:8081/api/v1/prioritize -H "X-Api-Key: <api-key>" -H "Content-Type: application/json" -d '{"tenantId":1,"items":[{"id":1,"title":"Deploy payment gateway","description":"Critical security compliance outage affecting revenue SLA","status":"TODO","blockingCount":2,"businessValue":{"value":8,"status":"PROVIDED"},"stakeholderPriority":{"value":9,"status":"PROVIDED"},"effortEstimate":{"value":3,"status":"PROVIDED"}}]}'`
-
-### Submit review
-`curl -X POST http://localhost:8081/api/v1/review -H "X-Api-Key: <api-key>" -H "Content-Type: application/json" -d '{"tenantId":1,"batchId":"demo-batch","decisions":[{"workItemId":1,"reviewStatus":"CONFIRMED","managerRank":1}]}'`
-
-### Create knowledge entry
-`curl -X POST http://localhost:8081/api/v1/knowledge -H "X-Api-Key: <api-key>" -H "Content-Type: application/json" -d '{"tenantId":1,"workItemId":1,"title":"Deploy Payment Gateway","stepsFollowed":"1. Validate staging configuration\n2. Roll out release\n3. Verify webhook retries","issuesFaced":"Webhook timeout after deploy because the backoff was too short.","solutionsUsed":"Added retries and increased timeout","tags":"payments,webhooks,deploy"}'`
-
-### Search knowledge
-`curl "http://localhost:8081/api/v1/knowledge/search?tenantId=1&q=webhook timeout" -H "X-Api-Key: <api-key>"`
-
-## Demo profile
-
-The app includes a demo seed activation under the `demo` Spring profile. Running the app with `--spring.profiles.active=demo` creates a demo tenant and prints the generated API key to the log, then seeds a few tasks and a knowledge entry based on the payment gateway example.
-
-## Future work
-
-- SaaS billing / subscription management
-- Native mobile apps
-- Enterprise SSO / advanced RBAC
-- Conversational chatbot interface over the knowledge base
-- Connectors beyond OpenProject and Taiga
-
-## Non-goals
-
-The project intentionally does not build SaaS billing, mobile apps, or enterprise identity solutions.
+- **File-backed H2 (PostgreSQL mode)**:
+  `java -jar target/waypoint-0.0.1-SNAPSHOT.jar --spring.datasource.url="jdbc:h2:file:./data/waypoint;MODE=PostgreSQL" --server.port=8080`
+- **PostgreSQL (`postgres` profile)**:
+  `docker compose up -d postgres` and start with `--spring.profiles.active=postgres` (`DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`).

@@ -4,6 +4,8 @@ import com.waypoint.domain.*;
 import com.waypoint.feedback.*;
 import com.waypoint.scoring.HybridPriorityScorer;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -11,7 +13,11 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@SpringBootTest
 class FeedbackLearningTests {
+
+    @Autowired
+    private com.waypoint.api.PrioritizationService prioritizationService;
 
     @Test
     void learningServiceUpdatesWeightsWhenManagerOverrulesScore() {
@@ -260,8 +266,7 @@ class FeedbackLearningTests {
 
     @Test
     void concurrentReviewsDoNotLoseFeedbackCountUpdates() throws Exception {
-        com.waypoint.api.PrioritizationService service = new com.waypoint.api.PrioritizationService(List.of());
-        Long tenantId = 42L;
+        Long tenantId = 4201L;
         int threads = 12;
         int batchSize = 8;
 
@@ -288,7 +293,7 @@ class FeedbackLearningTests {
                 dec.setReviewStatus("OVERRIDDEN");
                 decisions.add(dec);
             }
-            service.recordBatch(batchId, tenantId, items, results);
+            prioritizationService.recordBatch(batchId, tenantId, items, results);
             decisionBatches.add(decisions);
         }
 
@@ -299,7 +304,7 @@ class FeedbackLearningTests {
             final int idx = b;
             futures.add(pool.submit(() -> {
                 startGate.await();
-                service.processReview(tenantId, batchIds.get(idx), decisionBatches.get(idx));
+                prioritizationService.processReview(tenantId, batchIds.get(idx), decisionBatches.get(idx));
                 return null;
             }));
         }
@@ -309,7 +314,7 @@ class FeedbackLearningTests {
         }
         pool.shutdown();
 
-        LearnedWeights finalWeights = service.getTenantWeightsSnapshot(tenantId);
+        LearnedWeights finalWeights = prioritizationService.getTenantWeightsSnapshot(tenantId);
         assertEquals(threads * batchSize, finalWeights.getFeedbackCount());
         assertEquals(1.0, finalWeights.sum(), 0.0001);
     }

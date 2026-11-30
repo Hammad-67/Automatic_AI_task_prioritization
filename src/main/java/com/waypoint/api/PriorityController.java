@@ -50,6 +50,9 @@ public class PriorityController {
         if (items.stream().anyMatch(Objects::isNull)) {
             return ResponseEntity.badRequest().build();
         }
+        if (!hasValidRanges(items)) {
+            return ResponseEntity.badRequest().build();
+        }
 
         LearnedWeights learnedWeights = prioritizationService.getTenantWeightsSnapshot(tenantId);
         List<WorkItem> enriched = prioritizationService.inferMissingFields(items, tenantId);
@@ -95,6 +98,26 @@ public class PriorityController {
 
     private boolean isNotProvided(com.waypoint.domain.FieldValue<?> fv) {
         return fv == null || fv.getStatus() != com.waypoint.domain.FieldStatus.PROVIDED;
+    }
+
+    private boolean hasValidRanges(List<WorkItem> items) {
+        for (WorkItem item : items) {
+            if (item.getId() == null) return false;
+            if (item.getBlockingCount() < 0) return false;
+            if (isExtremeOutOfRange(item.getBusinessValue(), 0, 12)) return false;
+            if (isExtremeOutOfRange(item.getStakeholderPriority(), 0, 12)) return false;
+            if (item.getEffortEstimate() != null && item.getEffortEstimate().getValue() != null) {
+                double eff = item.getEffortEstimate().getValue();
+                if (!Double.isFinite(eff) || eff < 0.0) return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isExtremeOutOfRange(com.waypoint.domain.FieldValue<Integer> fv, int minAllowed, int maxAllowed) {
+        if (fv == null || fv.getValue() == null) return false;
+        int v = fv.getValue();
+        return v < minAllowed || v > maxAllowed;
     }
 
     @PostMapping("/review")
