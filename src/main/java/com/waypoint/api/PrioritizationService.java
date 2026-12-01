@@ -172,10 +172,6 @@ public class PrioritizationService {
         return feedbackRecordRepository.findByBatchIdAndTenantId(batchId, tenantId);
     }
 
-    public void learnReviewBatch(List<FeedbackRecord> records, LearnedWeights weights) {
-        feedbackLearningService.learnFromFeedback(records, weights);
-    }
-
     private void applyCorrectedFields(FeedbackRecord record, Map<String, Object> correctedFields) {
         if (record == null || correctedFields == null || correctedFields.isEmpty()) {
             return;

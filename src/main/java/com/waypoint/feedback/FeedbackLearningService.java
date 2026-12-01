@@ -47,27 +47,10 @@ public class FeedbackLearningService {
         return normalizeWeights(weights, currentWeights);
     }
 
-    public LearnedWeights applyPairwiseAdjustment(LearnedWeights weights, double[] higherFeatures, double[] lowerFeatures) {
-        if (weights == null) weights = new LearnedWeights();
-        double[] updated = weights.asArray();
-        for (int i = 0; i < updated.length; i++) {
-            updated[i] = Math.max(0.01, updated[i] + 0.01 * (higherFeatures[i] - lowerFeatures[i]));
-        }
-        return normalizeWeights(updated, weights);
-    }
-
     public LearnedWeights applyFeedbackCount(LearnedWeights weights, int count) {
         if (weights == null) weights = new LearnedWeights();
         weights.setFeedbackCount((weights.getFeedbackCount() == null ? 0L : weights.getFeedbackCount()) + count);
         return weights;
-    }
-
-    public double[] updateVector(double[] current, double[] higherFeatures, double[] lowerFeatures) {
-        double[] updated = current.clone();
-        for (int i = 0; i < updated.length; i++) {
-            updated[i] = Math.max(0.01, updated[i] + 0.01 * (higherFeatures[i] - lowerFeatures[i]));
-        }
-        return updated;
     }
 
     private double[] featureVector(FeedbackRecord record) {

@@ -87,27 +87,7 @@ class FeedbackLearningTests {
     }
 
     @Test
-    void pairwiseAdjustmentLearningRateIsExactly0Point01() {
-        FeedbackLearningService service = new FeedbackLearningService();
-        LearnedWeights weights = new LearnedWeights();
-        weights.setDeadlineWeight(0.20);
-        weights.setBusinessValueWeight(0.20);
-        weights.setStakeholderPriorityWeight(0.20);
-        weights.setDependencyPressureWeight(0.20);
-        weights.setEffortFavorabilityWeight(0.20);
-
-        double[] higher = new double[] { 1.0, 0.0, 0.0, 0.0, 0.0 };
-        double[] lower = new double[] { 0.0, 0.0, 0.0, 0.0, 0.0 };
-        // Delta: 0.01 * (1.0 - 0.0) = +0.01
-        // Pre-norm: 0.21, other 4 are 0.20 -> sum = 1.01
-        LearnedWeights updated = service.applyPairwiseAdjustment(weights, higher, lower);
-        assertEquals(0.21 / 1.01, updated.getDeadlineWeight(), 0.0001);
-        assertEquals(0.20 / 1.01, updated.getBusinessValueWeight(), 0.0001);
-        assertEquals(1.0, updated.sum(), 0.0001);
-    }
-
-    @Test
-    void weightsAreClippedToMinimum0Point01() {
+    void learnFromFeedbackClipsWeightsToMinimum0Point01() {
         LearnedWeights weights = new LearnedWeights();
         weights.setDeadlineWeight(0.01);
         weights.setBusinessValueWeight(0.01);
@@ -116,10 +96,21 @@ class FeedbackLearningTests {
         weights.setEffortFavorabilityWeight(0.96);
 
         FeedbackLearningService service = new FeedbackLearningService();
-        // Negative delta on deadline to drive it below 0.01
-        LearnedWeights updated = service.applyPairwiseAdjustment(weights, new double[] { 0.0, 0.5, 0.5, 0.5, 0.5 },
-                new double[] { 1.0, 0.5, 0.5, 0.5, 0.5 });
+        FeedbackRecord preferred = new FeedbackRecord();
+        preferred.setManagerRank(1);
+        preferred.setScore(30.0);
+        preferred.setFeatureSnapshot(Map.of("deadline", 0.0, "businessValue", 0.5, "stakeholderPriority", 0.5,
+                "dependencyPressure", 0.5, "effortFavorability", 0.5));
+
+        FeedbackRecord dispreferred = new FeedbackRecord();
+        dispreferred.setManagerRank(2);
+        dispreferred.setScore(70.0);
+        dispreferred.setFeatureSnapshot(Map.of("deadline", 1.0, "businessValue", 0.5, "stakeholderPriority", 0.5,
+                "dependencyPressure", 0.5, "effortFavorability", 0.5));
+
+        LearnedWeights updated = service.learnFromFeedback(List.of(preferred, dispreferred), weights);
         assertTrue(updated.getDeadlineWeight() >= 0.009); // Clipped at 0.01 pre-norm
+        assertEquals(0.01, updated.getDeadlineWeight(), 0.0001);
         assertEquals(1.0, updated.sum(), 0.0001);
     }
 
@@ -206,7 +197,7 @@ class FeedbackLearningTests {
     }
 
     @Test
-    void learnedWeightsNormalizeToExactUnity() {
+    void learnFromFeedbackNormalizesUnnormalizedWeightsToUnity() {
         LearnedWeights weights = new LearnedWeights();
         weights.setDeadlineWeight(0.80);
         weights.setBusinessValueWeight(0.40);
@@ -217,20 +208,53 @@ class FeedbackLearningTests {
         assertEquals(2.0, sum, 0.0001);
 
         FeedbackLearningService service = new FeedbackLearningService();
-        LearnedWeights adjusted = service.applyPairwiseAdjustment(weights,
-                new double[] { 0.5, 0.5, 0.5, 0.5, 0.5 },
-                new double[] { 0.5, 0.5, 0.5, 0.5, 0.5 });
-        assertEquals(1.0, adjusted.sum(), 0.0001);
+        FeedbackRecord preferred = new FeedbackRecord();
+        preferred.setManagerRank(1);
+        preferred.setScore(30.0);
+        preferred.setFeatureSnapshot(Map.of("deadline", 0.5, "businessValue", 0.5, "stakeholderPriority", 0.5,
+                "dependencyPressure", 0.5, "effortFavorability", 0.5));
+
+        FeedbackRecord dispreferred = new FeedbackRecord();
+        dispreferred.setManagerRank(2);
+        dispreferred.setScore(70.0);
+        dispreferred.setFeatureSnapshot(Map.of("deadline", 0.5, "businessValue", 0.5, "stakeholderPriority", 0.5,
+                "dependencyPressure", 0.5, "effortFavorability", 0.5));
+
+        LearnedWeights updated = service.learnFromFeedback(List.of(preferred, dispreferred), weights);
+        assertEquals(1.0, updated.sum(), 0.0001);
+        assertEquals(0.40, updated.getDeadlineWeight(), 0.0001);
     }
 
     @Test
-    void pairwiseComparisonHandlesHigherFeatureScoreDifference() {
+    void learnFromFeedbackAppliesMultiFeatureScoreDifferences() {
+        LearnedWeights weights = new LearnedWeights();
+        weights.setDeadlineWeight(0.20);
+        weights.setBusinessValueWeight(0.20);
+        weights.setStakeholderPriorityWeight(0.20);
+        weights.setDependencyPressureWeight(0.20);
+        weights.setEffortFavorabilityWeight(0.20);
+
         FeedbackLearningService service = new FeedbackLearningService();
-        double[] updated = service.updateVector(new double[] { 0.5, 0.5, 0.5, 0.5, 0.5 },
-                new double[] { 0.9, 0.8, 0.7, 0.6, 0.5 }, new double[] { 0.1, 0.2, 0.3, 0.4, 0.5 });
-        assertEquals(5, updated.length);
-        // delta for index 0 is 0.01 * (0.9 - 0.1) = 0.008 -> 0.508
-        assertEquals(0.508, updated[0], 0.0001);
+        FeedbackRecord preferred = new FeedbackRecord();
+        preferred.setManagerRank(1);
+        preferred.setScore(30.0);
+        preferred.setFeatureSnapshot(Map.of("deadline", 0.9, "businessValue", 0.8, "stakeholderPriority", 0.7,
+                "dependencyPressure", 0.6, "effortFavorability", 0.5));
+
+        FeedbackRecord dispreferred = new FeedbackRecord();
+        dispreferred.setManagerRank(2);
+        dispreferred.setScore(70.0);
+        dispreferred.setFeatureSnapshot(Map.of("deadline", 0.1, "businessValue", 0.2, "stakeholderPriority", 0.3,
+                "dependencyPressure", 0.4, "effortFavorability", 0.5));
+
+        // Pre-norm deltas at lr=0.02: +0.016, +0.012, +0.008, +0.004, +0.000 -> sum = 1.040
+        LearnedWeights updated = service.learnFromFeedback(List.of(preferred, dispreferred), weights);
+        assertEquals(0.216 / 1.040, updated.getDeadlineWeight(), 0.0001);
+        assertEquals(0.212 / 1.040, updated.getBusinessValueWeight(), 0.0001);
+        assertEquals(0.208 / 1.040, updated.getStakeholderPriorityWeight(), 0.0001);
+        assertEquals(0.204 / 1.040, updated.getDependencyPressureWeight(), 0.0001);
+        assertEquals(0.200 / 1.040, updated.getEffortFavorabilityWeight(), 0.0001);
+        assertEquals(1.0, updated.sum(), 0.0001);
     }
 
     @Test

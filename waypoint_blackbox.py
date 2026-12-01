@@ -13,8 +13,8 @@ the same corrections, and is scored the same way: on each new batch BEFORE it ha
 correction (Kendall tau vs the manager; 1.0 = identical ranking).
 
   fixed      default weights, never learns (the control)
-  waypoint   Waypoint's own rule re-implemented from the spec: pairwise perceptron updates,
-             step 0.01, weights clipped at 0.01 and renormalised, active after 20 reviewed items
+  waypoint   Waypoint's own rule re-implemented from the app: pairwise perceptron updates,
+             step 0.02, weights clipped at 0.01 and renormalised, active after 20 reviewed items
   logreg     standard pairwise logistic regression on the same factors (linear, fully interpretable)
   gbm        gradient-boosted trees on pairs of tasks (a black box that can learn interactions
              and thresholds, so it CAN represent the non-linear manager)
@@ -108,7 +108,7 @@ def default_scores(F):
 
 # ------------------------------------------------------------------ the learners
 class WaypointLearner:
-    """Re-implementation of the spec: pairwise perceptron, lr 0.01, floor 0.01, renormalise."""
+    """Re-implementation of the app rule: pairwise perceptron, lr 0.02, floor 0.01, renormalise."""
     def __init__(self, lr, activation):
         self.w, self.lr, self.activation, self.count = DEFAULT_W.copy(), lr, activation, 0
 
@@ -228,7 +228,7 @@ def main():
     p.add_argument("--batch-size", type=int, default=8)
     p.add_argument("--configs", default="linear:0,linear:0.1,nonlinear:0,nonlinear:0.1")
     p.add_argument("--manager-weights", default="0.15,0.50,0.20,0.10,0.05")
-    p.add_argument("--wp-lr", type=float, default=0.01, help="Waypoint pairwise learning rate (spec: 0.01)")
+    p.add_argument("--wp-lr", type=float, default=0.02, help="Waypoint pairwise learning rate (Java app: 0.02)")
     p.add_argument("--activation", type=int, default=20, help="reviewed items before learned scoring is used")
     p.add_argument("--gbm-retrain-every", type=int, default=2, help="retrain the black box every N reviewed batches")
     p.add_argument("--gbm-trees", type=int, default=100)
