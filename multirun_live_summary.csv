@@ -1,0 +1,5 @@
+config,learner first10,learner last10 (mean+/-sd),control first10,control last10 (mean+/-sd),paired diff last (learner-control) [95% CI],seeds learner wins,sign-test p,median activation round
+"linear, noise 0.0",+0.826,+0.978 +/- 0.019,+0.684,+0.647 +/- 0.038,"+0.331 [+0.302, +0.359]",10/10,0.0020,4
+"linear, noise 0.1",+0.610,+0.691 +/- 0.076,+0.546,+0.546 +/- 0.049,"+0.145 [+0.089, +0.201]",10/10,0.0020,4
+"nonlinear, noise 0.0",+0.623,+0.688 +/- 0.076,+0.566,+0.519 +/- 0.077,"+0.169 [+0.118, +0.221]",10/10,0.0020,4
+"nonlinear, noise 0.1",+0.516,+0.551 +/- 0.087,+0.486,+0.457 +/- 0.079,"+0.094 [+0.041, +0.148]",9/10,0.0039,4
