@@ -29,9 +29,26 @@ Waypoint is a modular platform for software project managers that combines prior
 2. `java -jar target/waypoint-0.0.1-SNAPSHOT.jar --spring.profiles.active=demo --server.port=8080`
 3. Open `ui/dashboard.html` via a local HTTP server, e.g. `python -m http.server 8095 --bind 127.0.0.1`, then visit `http://127.0.0.1:8095/ui/dashboard.html`
 
-## Persistent File-Backed or Postgres Startup
+- **Persistent File-Backed or Postgres Startup**:
+  - **File-backed H2 (PostgreSQL mode)**:
+    `java -jar target/waypoint-0.0.1-SNAPSHOT.jar --spring.datasource.url="jdbc:h2:file:./data/waypoint;MODE=PostgreSQL" --server.port=8080`
+  - **PostgreSQL (`postgres` profile)**:
+    `docker compose up -d postgres` and start with `--spring.profiles.active=postgres` (`DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`).
 
-- **File-backed H2 (PostgreSQL mode)**:
-  `java -jar target/waypoint-0.0.1-SNAPSHOT.jar --spring.datasource.url="jdbc:h2:file:./data/waypoint;MODE=PostgreSQL" --server.port=8080`
-- **PostgreSQL (`postgres` profile)**:
-  `docker compose up -d postgres` and start with `--spring.profiles.active=postgres` (`DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`).
+## Deploy on Northflank
+
+Waypoint is configured for containerized PaaS deployment on Northflank (`Dockerfile`, dynamic `${PORT:8080}`, embedded dashboard served at `/`, health endpoint at `/health`, and automatic normalization of `postgres://` / `postgresql://` URIs):
+
+1. **Create a PostgreSQL Addon** in your Northflank project (`PostgreSQL 16` recommended).
+2. **Create a Combined Service** linked to your Git repository using the root **`Dockerfile`** (`EXPOSE 8080`). Choose at least **512 MB RAM** (1 GB recommended for JVM + Hibernate).
+3. **Configure Environment Variables** on the service:
+   - `SPRING_PROFILES_ACTIVE=postgres`
+   - `ADMIN_BOOTSTRAP_SECRET=<strong-random-secret>` (do not keep defaults in production)
+   - Link your PostgreSQL addon connection string (`POSTGRES_URI` or `DATABASE_URL`). `PostgresUrlEnvironmentPostProcessor` automatically converts `postgres://` or `postgresql://` addon URIs into `jdbc:postgresql://...` (or set `DATABASE_URL=jdbc:postgresql://<HOST>:<PORT>/<DB>`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` explicitly).
+   - *(Optional)* `KNOWLEDGE_STORAGE_DIR=/app/knowledge-attachments`
+4. **Health Check & Storage**:
+   - Set HTTP health check path to `/health` (returns `200 {"status":"ok"}`).
+   - *(Optional)* Attach a Northflank Persistent Volume mounted at `/app/knowledge-attachments` so uploaded knowledge attachments survive redeploys.
+5. **Access & Tenant Setup**:
+   - Open your Northflank public URL (`https://<your-service>.code.run/`) directly for the **Dashboard UI** (its `Base URL` defaults automatically to the live origin).
+   - Mint your first tenant via `POST https://<your-service>.code.run/api/v1/admin/tenants` with header `X-Admin-Secret: <your-secret>` and body `{"name":"my-team"}`. Save the returned `tenantId` and `apiKey`.

@@ -16,7 +16,7 @@ spring:
       path: /h2-console
 waypoint:
   knowledge:
-    storage-dir: ./knowledge-attachments
+    storage-dir: ${KNOWLEDGE_STORAGE_DIR:./knowledge-attachments}
   embeddings:
     enabled: false
   admin:

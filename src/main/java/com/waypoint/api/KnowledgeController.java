@@ -4,6 +4,8 @@ import com.waypoint.knowledge.*;
 import com.waypoint.knowledge.dto.CreateKnowledgeEntryRequest;
 import com.waypoint.knowledge.dto.KnowledgeSearchResult;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -26,8 +28,15 @@ public class KnowledgeController {
     private final Path storageDir;
 
     public KnowledgeController(KnowledgeEntryRepository knowledgeEntryRepository) {
+        this(knowledgeEntryRepository, "./knowledge-attachments");
+    }
+
+    @Autowired
+    public KnowledgeController(
+            KnowledgeEntryRepository knowledgeEntryRepository,
+            @Value("${waypoint.knowledge.storage-dir:./knowledge-attachments}") String storageDirPath) {
         this.knowledgeEntryRepository = knowledgeEntryRepository;
-        this.storageDir = Paths.get("./knowledge-attachments").toAbsolutePath().normalize();
+        this.storageDir = Paths.get(storageDirPath).toAbsolutePath().normalize();
         try {
             Files.createDirectories(this.storageDir);
         } catch (IOException e) {

@@ -43,3 +43,5 @@ Thumbs.db
 knowledge-attachments/
 deep_se.csv
 data/
+.env
+.env.*

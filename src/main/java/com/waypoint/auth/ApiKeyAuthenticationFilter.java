@@ -20,7 +20,9 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return "OPTIONS".equalsIgnoreCase(request.getMethod()) || path.startsWith("/api/v1/admin/");
+        return "OPTIONS".equalsIgnoreCase(request.getMethod())
+                || !path.startsWith("/api/v1/")
+                || path.startsWith("/api/v1/admin/");
     }
 
     @Override

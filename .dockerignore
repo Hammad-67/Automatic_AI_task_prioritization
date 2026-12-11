@@ -1,0 +1,15 @@
+.git
+.idea
+.vscode
+target
+data
+knowledge-attachments
+__pycache__
+.env
+.env.*
+*.log
+*.csv
+*.png
+verification_report*.md
+blackbox_*.txt
+multirun_*.txt

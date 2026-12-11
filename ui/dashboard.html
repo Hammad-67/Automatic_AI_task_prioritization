@@ -587,12 +587,19 @@
       banner.className = 'status-banner' + (type === 'ok' ? ' status-ok' : type === 'err' ? ' status-err' : '');
     }
 
+    function defaultBaseUrl() {
+      if (window.location.protocol.startsWith('http') && window.location.port !== '8095') {
+        return window.location.origin;
+      }
+      return 'http://localhost:8080';
+    }
+
     function getConnection() {
       const baseUrlInput = document.getElementById('baseUrl').value.trim().replace(/\/+$/, '');
       const tenantInput = document.getElementById('tenantId').value.trim();
       const keyInput = document.getElementById('apiKey').value.trim();
       return {
-        baseUrl: baseUrlInput || 'http://localhost:8080',
+        baseUrl: baseUrlInput || defaultBaseUrl(),
         tenantId: Number(tenantInput || 1),
         apiKey: keyInput
       };
@@ -600,7 +607,7 @@
 
     function loadConnection() {
       const settings = JSON.parse(localStorage.getItem('waypoint-connection') || '{}');
-      document.getElementById('baseUrl').value = settings.baseUrl || 'http://localhost:8080';
+      document.getElementById('baseUrl').value = settings.baseUrl || defaultBaseUrl();
       document.getElementById('tenantId').value = settings.tenantId || '1';
       document.getElementById('apiKey').value = settings.apiKey || '';
     }

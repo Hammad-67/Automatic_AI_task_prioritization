@@ -41,6 +41,11 @@ public class CorsConfig {
                         .allowedHeaders("*")
                         .allowCredentials(true);
             }
+
+            @Override
+            public void addViewControllers(org.springframework.web.servlet.config.annotation.ViewControllerRegistry registry) {
+                registry.addViewController("/").setViewName("forward:/dashboard.html");
+            }
         };
     }
 }
